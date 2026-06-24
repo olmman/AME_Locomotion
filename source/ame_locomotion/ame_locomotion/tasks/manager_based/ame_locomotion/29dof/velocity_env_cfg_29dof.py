@@ -27,13 +27,14 @@ from ame_locomotion.tasks.manager_based.ame_locomotion import mdp
 # import isaaclab.terrains as terrain_gen
 import ame_locomotion.tasks.manager_based.ame_locomotion.terrains as terrain_gen
 
-FINETUNE = False
+FINETUNE = True # False
 
 ##
 # Pre-defined configs
 ##
 from ame_locomotion.tasks.manager_based.ame_locomotion.terrains.terrain_cfg import ROUGH_TERRAINS_CFG  # isort: skip
 from ame_locomotion.tasks.manager_based.ame_locomotion.terrains.finetune_terrain_cfg import FINETUNE_ROUGH_TERRAINS_CFG
+from ame_locomotion.tasks.manager_based.ame_locomotion.terrains.hurdle_terrain_cfg import HURDLE_TERRAINS_CFG
 from ame_locomotion.tasks.manager_based.ame_locomotion.assets.robots.unitree import UNITREE_G1_29DOF_CFG as ROBOT_CFG
 ##
 # Scene definition
@@ -553,6 +554,50 @@ class G1RoughEnvCfg(ManagerBasedRLEnvCfg):
             self.rewards.joint_deviation_arms.weight = -0.3
             self.rewards.joint_deviation_waists.weight = -1.0
         
+
+@configclass
+class G1HurdleEnvCfg(G1RoughEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.scene.terrain.terrain_generator = HURDLE_TERRAINS_CFG
+        self.scene.terrain.terrain_generator.curriculum = True
+        self.scene.terrain.max_init_terrain_level = 2
+
+        # Hurdles are generated along the terrain +X direction, so keep the task
+        # command and reset pose aligned with that direction instead of using the
+        # generic AME random-heading locomotion setup.
+        self.events.reset_base.params = {
+            "pose_range": {"x": (-1.2, -1.0), "y": (-0.15, 0.15), "yaw": (0.0, 0.0)},
+            "velocity_range": {
+                "x": (0.0, 0.0),
+                "y": (0.0, 0.0),
+                "z": (0.0, 0.0),
+                "roll": (0.0, 0.0),
+                "pitch": (0.0, 0.0),
+                "yaw": (0.0, 0.0),
+            },
+        }
+        self.commands.base_velocity.heading_command = True
+        self.commands.base_velocity.rel_heading_envs = 1.0
+        self.commands.base_velocity.rel_standing_envs = 0.0
+        self.commands.base_velocity.ranges.lin_vel_x = (0.6, 1.2)
+        self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
+        self.commands.base_velocity.ranges.ang_vel_z = (-1.0, 1.0)
+        self.commands.base_velocity.ranges.heading = (0.0, 0.0)
+
+
+
+
+class G1HurdleEnvCfg_PLAY(G1HurdleEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.scene.num_envs = 16
+        self.scene.env_spacing = 2.5
+        self.episode_length_s = 40.0
+        self.scene.terrain.max_init_terrain_level = None
+        if self.scene.terrain.terrain_generator is not None:
+            self.scene.terrain.terrain_generator.curriculum = False
+
 
 @configclass
 class G1RoughEnvCfg_PLAY(G1RoughEnvCfg):
